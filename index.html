@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Lista de Tareas</title>
+    <style>
+        body { font-family: sans-serif; margin: 2em; }
+        .container { max-width: 900px; margin: auto; }
+        h1, h3 { text-align: center; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1em; }
+        th, td { padding: 0.8em; border: 1px solid #ddd; text-align: left; }
+        button { cursor: pointer; padding: 0.5em 1em; border: none; border-radius: 4px; color: white; margin-right: 0.5em; }
+        .add-btn { background-color: #28a745; }
+        .edit-btn { background-color: #007bff; }
+        .delete-btn { background-color: #dc3545; }
+        .stats-btn { background-color: #ffc107; }
+        #buscar-id, #descripcion { padding: 0.5em; width: 200px; }
+        .form-container { margin-top: 1em; border: 1px solid #ccc; padding: 1em; border-radius: 8px; }
+        label { display: block; margin-bottom: 0.5em; }
+        select { padding: 0.5em; }
+        #stats-container {
+            border: 1px solid #ccc;
+            padding: 1.5em;
+            margin-top: 1em;
+            border-radius: 8px;
+            background-color: #f9f9f9;
+        }
+        #stats-container p {
+            margin: 0.5em 0;
+            font-size: 1.1em;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Lista de Tareas</h1>
+        
+        <label for="buscar-id">Buscar por ID:</label>
+        <input type="number" id="buscar-id" placeholder="Ingrese el ID">
+        <button class="edit-btn" onclick="filtrarPorId()">Buscar</button>
+        <button class="add-btn" onclick="cargarTareas()">Mostrar todas</button>
+        <button class="stats-btn" onclick="mostrarEstadisticas()">Estadísticas</button>
+        <hr>
+
+        <div class="form-container">
+            <h3 id="formTitle">Agregar nueva tarea</h3>
+            <input type="hidden" id="tareaId">
+            <label for="descripcion">Descripción:</label>
+            <input type="text" id="descripcion" placeholder="Descripción de la tarea" required>
+
+            <label for="realizada">¿Realizada?</label>
+            <select id="realizada">
+                <option value="false">No</option>
+                <option value="true">Sí</option>
+            </select>
+            
+            <button class="add-btn" id="submitBtn" onclick="submitForm()">Agregar</button>
+            <button class="delete-btn" onclick="limpiarFormulario()">Cancelar</button>
+        </div>
+        <hr>
+
+        <div id="stats-container" style="display: none;"></div>
+
+        <table id="tasks-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Descripción</th>
+                    <th>Fecha de Alta</th>
+                    <th>Realizada</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-tareas">
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        const API_URL = "http://localhost:3000/tareas";
+        let allTasks = [];
+
+        async function cargarTareas() {
+            try {
+                const respuesta = await fetch(API_URL);
+                const tareas = await respuesta.json();
+                allTasks = tareas;
+                mostrarTareas(tareas);
+                document.getElementById("tasks-table").style.display = 'table';
+                document.getElementById("stats-container").style.display = 'none';
+            } catch (error) {
+                console.error("Error cargando tareas:", error);
+                mostrarMensaje("Error al cargar tareas. Asegúrate de que tu servidor esté corriendo.", "error");
+            }
+        }
+
+        function mostrarTareas(tareas) {
+            const tbody = document.getElementById("tabla-tareas");
+            tbody.innerHTML = "";
+            tareas.forEach(tarea => {
+                const fila = `
+                    <tr>
+                        <td>${tarea.id}</td>
+                        <td>${tarea.descripcion}</td>
+                        <td>${tarea.fechaAlta}</td>
+                        <td>${tarea.realizada ? "✅ Sí" : "❌ No"}</td>
+                        <td>
+                            <button class="edit-btn" onclick="cargarParaEditar(${tarea.id})">Editar</button>
+                            <button class="delete-btn" onclick="eliminarTarea(${tarea.id})">Eliminar</button>
+                        </td>
+                    </tr>
+                `;
+                tbody.innerHTML += fila;
+            });
+        }
+
+        async function filtrarPorId() {
+            const id = document.getElementById("buscar-id").value;
+            if (!id) {
+                mostrarMensaje("Ingrese un ID para buscar", "info");
+                return;
+            }
+            try {
+                const respuesta = await fetch(`${API_URL}/${id}`);
+                if (respuesta.status === 404) {
+                    mostrarMensaje("No se encontró una tarea con ese ID", "warning");
+                    cargarTareas();
+                    return;
+                }
+                const tarea = await respuesta.json();
+                mostrarTareas([tarea]);
+            } catch (error) {
+                console.error("Error filtrando tarea:", error);
+            }
+        }
+
+        function limpiarFormulario() {
+            document.getElementById("formTitle").textContent = "Agregar nueva tarea";
+            document.getElementById("submitBtn").textContent = "Agregar";
+            document.getElementById("submitBtn").className = "add-btn";
+            document.getElementById("tareaId").value = "";
+            document.getElementById("descripcion").value = "";
+            document.getElementById("realizada").value = "false";
+        }
+
+        function cargarParaEditar(id) {
+            const tarea = allTasks.find(t => t.id === id);
+            
+            if (tarea) {
+                document.getElementById("formTitle").textContent = `Editar tarea #${id}`;
+                document.getElementById("submitBtn").textContent = "Actualizar";
+                document.getElementById("submitBtn").className = "edit-btn";
+                document.getElementById("tareaId").value = id;
+                document.getElementById("descripcion").value = tarea.descripcion;
+                document.getElementById("realizada").value = tarea.realizada.toString();
+            }
+        }
+
+        async function submitForm() {
+            const id = document.getElementById("tareaId").value;
+            const descripcion = document.getElementById("descripcion").value.trim();
+            const realizada = document.getElementById("realizada").value === "true";
+
+            if (!descripcion) {
+                mostrarMensaje("Por favor, ingrese una descripción.", "warning");
+                return;
+            }
+
+            const data = { descripcion, realizada };
+
+            try {
+                const method = id ? "PUT" : "POST";
+                const url = id ? `${API_URL}/${id}` : API_URL;
+                const respuesta = await fetch(url, {
+                    method,
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(data)
+                });
+
+                if (respuesta.ok) {
+                    mostrarMensaje(`Tarea ${id ? 'actualizada' : 'agregada'} correctamente.`, "success");
+                    limpiarFormulario();
+                    cargarTareas();
+                } else {
+                    mostrarMensaje("Error al procesar la tarea.", "error");
+                }
+            } catch (error) {
+                console.error("Error en la petición:", error);
+            }
+        }
+        
+        async function eliminarTarea(id) {
+            if (confirm(`¿Estás seguro de que quieres eliminar la tarea #${id}?`)) {
+                try {
+                    const respuesta = await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+                    if (respuesta.ok) {
+                        mostrarMensaje("Tarea eliminada correctamente.", "success");
+                        cargarTareas();
+                    } else {
+                        mostrarMensaje("Error al eliminar la tarea.", "error");
+                    }
+                } catch (error) {
+                    console.error("Error al eliminar la tarea:", error);
+                }
+            }
+        }
+
+        function mostrarEstadisticas() {
+            document.getElementById("tasks-table").style.display = 'none';
+            const statsContainer = document.getElementById("stats-container");
+            statsContainer.style.display = 'block';
+            
+            if (allTasks.length === 0) {
+                statsContainer.innerHTML = '<p>No hay tareas para mostrar estadísticas.</p>';
+                return;
+            }
+
+            // Cantidad total de tareas
+            const totalTareas = allTasks.length;
+
+            // Tarea más reciente y más antigua
+            const sortedByDate = allTasks.slice().sort((a, b) => new Date(a.fechaAlta) - new Date(b.fechaAlta));
+            const tareaMasAntigua = sortedByDate[0];
+            const tareaMasReciente = sortedByDate[sortedByDate.length - 1];
+
+            // Cantidad de tareas completadas y pendientes
+            const completadas = allTasks.filter(tarea => tarea.realizada).length;
+            const pendientes = totalTareas - completadas;
+            
+            statsContainer.innerHTML = `
+                <h3>Estadísticas de Tareas</h3>
+                <p><strong>Cantidad total de tareas:</strong> ${totalTareas}</p>
+                <p><strong>Tarea más reciente:</strong> ID ${tareaMasReciente.id} (${tareaMasReciente.fechaAlta})</p>
+                <p><strong>Tarea más antigua:</strong> ID ${tareaMasAntigua.id} (${tareaMasAntigua.fechaAlta})</p>
+                <p><strong>Tareas completadas:</strong> ${completadas}</p>
+                <p><strong>Tareas pendientes:</strong> ${pendientes}</p>
+            `;
+        }
+
+        // Función personalizada para mostrar mensajes en lugar de alert()
+        function mostrarMensaje(mensaje, tipo = 'info') {
+            console.log(`[Mensaje ${tipo.toUpperCase()}]: ${mensaje}`);
+            alert(mensaje);
+        }
+
+        document.addEventListener('DOMContentLoaded', cargarTareas);
+    </script>
+
+</body>
+</html>
